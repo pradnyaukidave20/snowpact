@@ -1,0 +1,739 @@
+<!-- Game Over Screen -->
+<div id="gameover-screen" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
+  <div style="font-size:48px;margin-bottom:10px">💀</div>
+  <h2 style="color:#ef9a9a;font-size:clamp(20px,5vw,32px);margin-bottom:8px;text-align:center">Guardian Fallen</h2>
+  <p style="color:#b0bec5;font-size:13px;margin-bottom:18px;text-align:center">The Himalayas need you again…</p>
+  <div style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.15);border-radius:14px;padding:16px 30px;text-align:center;margin-bottom:22px;">
+    <div style="color:#ffd54f;font-size:22px;font-weight:bold">⭐ Score: <span id="go-score">0</span></div>
+    <div style="color:#ffcc80;font-size:15px;margin-top:6px">🏆 Best: <span id="go-best">0</span></div>
+    <div style="color:#80deea;font-size:12px;margin-top:8px" id="go-missions"></div>
+  </div>
+  <button id="restart-btn" style="background:linear-gradient(135deg,#0d47a1,#01579b);border:none;border-radius:25px;color:#fff;font-size:15px;padding:13px 38px;cursor:pointer;box-shadow:0 0 22px rgba(79,195,247,0.5)">🔄 Play Again</button>
+</div><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guardians of the Himalayas</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0a0e1a; overflow:hidden; font-family:'Segoe UI',sans-serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #gameCanvas { display:block; }
+
+  /* TOP STATS */
+  #stats { position:fixed; top:0; left:0; right:0; display:flex; gap:6px; padding:8px 10px; background:linear-gradient(180deg,rgba(0,0,0,0.7),transparent); flex-wrap:wrap; pointer-events:none; z-index:10; }
+  .bar-wrap { background:rgba(0,0,0,0.55); border-radius:20px; padding:3px 8px; display:flex; align-items:center; gap:4px; border:1px solid rgba(255,255,255,0.12); }
+  .bar-label { color:#ccc; font-size:9px; white-space:nowrap; }
+  .bar-bg { width:55px; background:rgba(255,255,255,0.1); border-radius:4px; overflow:hidden; }
+  .bar { height:7px; border-radius:4px; transition:width 0.3s; }
+  #cold-bar { background:linear-gradient(90deg,#4fc3f7,#0288d1); }
+  #hunger-bar { background:linear-gradient(90deg,#ffb74d,#e65100); }
+  #stamina-bar { background:linear-gradient(90deg,#81c784,#2e7d32); }
+  #health-bar { background:linear-gradient(90deg,#ef5350,#b71c1c); }
+
+  /* SCORE + MISSION top right */
+  #top-right { position:fixed; top:8px; right:10px; display:flex; flex-direction:column; align-items:flex-end; gap:5px; pointer-events:none; z-index:10; }
+  #score-box { background:rgba(0,0,0,0.6); border:1px solid rgba(255,213,79,0.4); border-radius:10px; padding:4px 10px; color:#ffd54f; font-size:12px; font-weight:bold; }
+  #best-box { background:rgba(0,0,0,0.6); border:1px solid rgba(255,183,77,0.35); border-radius:10px; padding:4px 10px; color:#ffcc80; font-size:11px; }
+  #mission-box { background:rgba(0,0,0,0.65); border:1px solid rgba(100,200,255,0.3); border-radius:10px; padding:6px 10px; color:#b2ebf2; font-size:10px; max-width:190px; text-align:right; }
+  #mission-box h4 { color:#80deea; font-size:10px; margin-bottom:2px; }
+
+  /* HEALTH HINT */
+  #health-hint { position:fixed; top:50px; left:50%; transform:translateX(-50%); background:rgba(180,0,0,0.7); border-radius:10px; padding:4px 12px; color:#fff; font-size:11px; display:none; z-index:10; pointer-events:none; }
+
+  /* TOAST — bottom center */
+  #toast { position:fixed; bottom:130px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.82); border:1px solid rgba(100,200,255,0.45); border-radius:14px; color:#e0f7fa; padding:10px 20px; font-size:13px; text-align:center; z-index:20; pointer-events:none; opacity:0; transition:opacity 0.4s; max-width:80vw; white-space:pre-line; }
+
+  /* POWERS — left side mid */
+  #powers-box { position:fixed; left:10px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; z-index:10; }
+  .power-btn { background:rgba(0,0,0,0.65); border:1px solid rgba(150,200,255,0.35); border-radius:10px; color:#e0f7fa; font-size:9px; padding:6px 8px; cursor:pointer; text-align:center; transition:all 0.2s; min-width:62px; }
+  .power-btn:active, .power-btn.active { background:rgba(100,180,255,0.3); border-color:#80deea; }
+  .power-btn.locked { opacity:0.35; }
+
+  /* DPAD */
+  #dpad { position:fixed; bottom:18px; left:18px; z-index:10; display:grid; grid-template-columns:48px 48px 48px; grid-template-rows:48px 48px 48px; gap:3px; }
+  .dpad-btn { background:rgba(255,255,255,0.1); border:1.5px solid rgba(255,255,255,0.22); border-radius:10px; color:#fff; font-size:16px; display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none; -webkit-user-select:none; transition:background 0.1s; }
+  .dpad-btn:active, .dpad-btn.pressed { background:rgba(255,255,255,0.28); }
+  #dpad-up { grid-column:2; grid-row:1; }
+  #dpad-left { grid-column:1; grid-row:2; }
+  #dpad-center { grid-column:2; grid-row:2; font-size:10px; background:rgba(100,180,255,0.15); }
+  #dpad-right { grid-column:3; grid-row:2; }
+  #dpad-down { grid-column:2; grid-row:3; }
+
+  /* RESCUE BUTTON — dark prominent */
+  #action-btn { position:fixed; bottom:38px; right:18px; width:70px; height:70px; background:linear-gradient(135deg,#1a1a2e,#16213e); border:2.5px solid #4fc3f7; border-radius:50%; color:#4fc3f7; font-size:10px; font-weight:bold; text-align:center; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; z-index:10; box-shadow:0 0 16px rgba(79,195,247,0.5); gap:2px; }
+  #action-btn:active { background:linear-gradient(135deg,#0d2137,#0a1628); box-shadow:0 0 24px rgba(79,195,247,0.8); transform:scale(0.95); }
+  #action-btn span { font-size:20px; }
+
+  /* COMPANION */
+  #companion-box { position:fixed; bottom:130px; right:10px; background:rgba(0,0,0,0.65); border:1px solid rgba(100,255,150,0.35); border-radius:10px; padding:5px 10px; color:#a5d6a7; font-size:10px; z-index:10; pointer-events:none; display:none; }
+
+  /* TITLE */
+  #title-screen { position:fixed; inset:0; background:linear-gradient(180deg,#060a14 0%,#0d1b35 60%,#060a14 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:30; padding:20px; }
+  #title-screen h1 { color:#e0f7fa; font-size:clamp(20px,5vw,36px); text-align:center; text-shadow:0 0 25px #4fc3f7; letter-spacing:2px; margin-bottom:8px; }
+  #title-screen .sub { color:#80deea; font-size:clamp(10px,2.5vw,13px); text-align:center; max-width:300px; line-height:1.7; margin-bottom:24px; }
+  #title-screen .controls { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:10px 16px; color:#b0bec5; font-size:11px; line-height:1.8; text-align:left; margin-bottom:20px; max-width:300px; width:100%; }
+  #title-screen .controls b { color:#80deea; }
+  #start-btn { background:linear-gradient(135deg,#0d47a1,#01579b); border:none; border-radius:25px; color:#fff; font-size:15px; padding:13px 38px; cursor:pointer; box-shadow:0 0 22px rgba(79,195,247,0.5); }
+  #start-btn:active { transform:scale(0.96); }
+
+  /* DRAG HINT */
+  #drag-hint { position:fixed; bottom:175px; left:50%; transform:translateX(-50%); color:rgba(255,255,255,0.35); font-size:10px; pointer-events:none; z-index:10; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- Title -->
+<div id="title-screen">
+  <div style="font-size:44px;margin-bottom:8px">🏔️</div>
+  <h1>GUARDIANS OF THE<br>HIMALAYAS</h1>
+  <p class="sub">A dark force melts glaciers. As the chosen Mountain Guardian, protect wildlife, survive blizzards, and restore ancient balance.</p>
+  <div class="controls">
+    <b>🎮 Controls</b><br>
+    <b>Move:</b> WASD / Arrow keys / D-pad / Drag screen<br>
+    <b>Collect/Rescue:</b> Tap object / Tap Rescue btn / Press E or Space<br>
+    <b>❤️ Health:</b> Drops when cold or starving — collect herbs & stay warm!
+  </div>
+  <div id="title-best" style="color:#ffcc80;font-size:13px;margin-bottom:12px;display:none">🏆 Best Score: <span id="title-best-val">0</span></div>
+  <button id="start-btn">⚡ Begin Journey</button>
+</div>
+
+<!-- Stats -->
+<div id="stats">
+  <div class="bar-wrap">🧊<span class="bar-label">Warmth</span><div class="bar-bg"><div class="bar" id="cold-bar" style="width:100%"></div></div></div>
+  <div class="bar-wrap">🍎<span class="bar-label">Hunger</span><div class="bar-bg"><div class="bar" id="hunger-bar" style="width:100%"></div></div></div>
+  <div class="bar-wrap">⚡<span class="bar-label">Stamina</span><div class="bar-bg"><div class="bar" id="stamina-bar" style="width:100%"></div></div></div>
+  <div class="bar-wrap">❤️<span class="bar-label">Health</span><div class="bar-bg"><div class="bar" id="health-bar" style="width:100%"></div></div></div>
+</div>
+<div id="health-hint">⚠️ Health dropping! Eat herbs & get warm!</div>
+
+<div id="top-right">
+  <div id="score-box">⭐ <span id="score-val">0</span></div>
+  <div id="best-box">🏆 Best: <span id="best-val">0</span></div>
+  <div id="mission-box"><h4>📜 Mission</h4><div id="mission-item">—</div></div>
+</div>
+
+<div id="powers-box">
+  <div class="power-btn locked" id="pw-vision" onclick="activatePower('vision')">👁️ Snow Vision<br><small>Rescue 1 animal</small></div>
+  <div class="power-btn locked" id="pw-comm" onclick="activatePower('comm')">🐾 Animal Sense<br><small>Rescue 2</small></div>
+  <div class="power-btn locked" id="pw-wind" onclick="activatePower('wind')">💨 Wind Jump<br><small>Rescue 3</small></div>
+</div>
+
+<div id="dpad">
+  <div class="dpad-btn" id="dpad-up">▲</div>
+  <div class="dpad-btn" id="dpad-left">◀</div>
+  <div class="dpad-btn" id="dpad-center">●</div>
+  <div class="dpad-btn" id="dpad-right">▶</div>
+  <div class="dpad-btn" id="dpad-down">▼</div>
+</div>
+
+<div id="action-btn"><span>🤝</span>RESCUE</div>
+<div id="companion-box">🐾 Companion: <span id="companion-name"></span></div>
+<div id="toast"></div>
+<div id="drag-hint">↕ Drag to move • Tap objects to collect</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize(){ W=window.innerWidth; H=window.innerHeight; canvas.width=W; canvas.height=H; }
+resize(); window.addEventListener('resize', resize);
+
+// ── Game state ──
+const G = {
+  started:false, score:0,
+  cold:100, hunger:100, stamina:100, health:100,
+  missionIndex:0, companions:[], powerLevel:0,
+  powers:{vision:false,comm:false,wind:false},
+  activePower:null, powerTimer:0,
+  time:0, storm:0, stormTimer:0,
+  campfire:null, campfireTimer:0,
+  herbs:0, wood:0,
+  keys:{},
+  healthWarnTimer:0,
+};
+const cam={x:0,y:0};
+const TILE=42, MAP_W=60, MAP_H=60;
+let tileMap=[], objects=[], particles=[], animals=[], npcs=[];
+
+// ── Storage ──
+function getBest(){try{return parseInt(localStorage.getItem('hima_best')||'0');}catch(e){return 0;}}
+function saveBest(s){try{let b=getBest();if(s>b){localStorage.setItem('hima_best',s);return true;}return false;}catch(e){return false;}}
+function updateBestUI(){let b=getBest();document.getElementById('best-val').textContent=b;document.getElementById('go-best').textContent=b;let tb=document.getElementById('title-best-val');if(tb)tb.textContent=b;if(b>0&&document.getElementById('title-best'))document.getElementById('title-best').style.display='block';}
+
+// ── Missions — shuffled each new game ──
+const MISSION_POOL=[
+  {text:"🐆 Find & rescue the injured Snow Leopard cub", type:'animal', target:'snowleopard'},
+  {text:"🌿 Collect 5 healing herbs", type:'collect', target:'herb', count:5},
+  {text:"🔥 Build a campfire (collect 2 wood first!)", type:'build', target:'campfire'},
+  {text:"🧘 Find the lost Monk in the blizzard", type:'npc', target:'monk'},
+  {text:"🏔️ Reach the Sacred Mountain Peak", type:'location', target:'peak'},
+  {text:"🐼 Rescue the Red Panda family", type:'animal', target:'redpanda'},
+  {text:"🛕 Discover the Ancient Monastery", type:'location', target:'monastery'},
+  {text:"👻 Defeat the Ice Spirit boss!", type:'boss', target:'icespirit'},
+];
+let MISSIONS=[];
+function shuffleMissions(){
+  // Randomize herb count 3–8, randomize order, vary text each game
+  const herbCount=rnd(3,9);
+  const woodCount=rnd(2,4);
+  const pool=[
+    {text:`🐆 Rescue the injured Snow Leopard cub`, type:'animal', target:'snowleopard'},
+    {text:`🌿 Collect ${herbCount} healing herbs`, type:'collect', target:'herb', count:herbCount},
+    {text:`🔥 Build a campfire (need ${woodCount} firewood)`, type:'build', target:'campfire', woodNeeded:woodCount},
+    {text:`🧘 Find the lost Monk in the blizzard`, type:'npc', target:'monk'},
+    {text:`🏔️ Reach the Sacred Mountain Peak`, type:'location', target:'peak'},
+    {text:`🦊 Rescue the Red Panda family`, type:'animal', target:'redpanda'},
+    {text:`🛕 Discover the Ancient Monastery`, type:'location', target:'monastery'},
+    {text:`👻 Defeat the Ice Spirit boss!`, type:'boss', target:'icespirit'},
+    {text:`🐃 Tame a Yak and ride through snow`, type:'animal', target:'yak'},
+    {text:`🦊 Befriend 3 wild animals`, type:'befriend', target:'any', count:3},
+    {text:`🪵 Collect ${woodCount+1} firewood logs`, type:'collectwood', target:'wood', count:woodCount+1},
+    {text:`🗿 Explore 2 hidden caves`, type:'caves', target:'cave', count:2},
+    {text:`❄️ Survive a full blizzard`, type:'survive', target:'storm'},
+    {text:`🌿 Use herbs to heal when health is low`, type:'heal', target:'lowhealheal'},
+    {text:`🦅 Spot a Golden Eagle in the wild`, type:'animal', target:'eagle'},
+  ];
+  // Always start with snow leopard as first mission, then pick 5 random others
+  const first=pool.shift(); // snowleopard always first
+  const rest=pool.sort(()=>Math.random()-0.5).slice(0,6);
+  MISSIONS=[first,...rest].map(m=>({...m,done:false}));
+}
+
+// ── Game Over ──
+function triggerGameOver(){
+  G.started=false;
+  const isNew=saveBest(G.score);
+  updateBestUI();
+  document.getElementById('go-score').textContent=G.score;
+  document.getElementById('go-missions').textContent='Missions completed: '+MISSIONS.filter(m=>m.done).length+' / '+MISSIONS.length;
+  const go=document.getElementById('gameover-screen');
+  go.style.display='flex';
+  if(isNew)setTimeout(()=>showToast('🏆 New Best Score: '+G.score+'!'),400);
+}
+
+const player={x:0,y:0,w:28,h:28,vx:0,vy:0,speed:5.5,facing:'down',frame:0,fTimer:0,onYak:false};
+
+// ── Noise ──
+function noise(x,y){
+  let n=Math.sin(x*127.1+y*311.7)*43758.5453; n-=Math.floor(n);
+  let m=Math.sin(x*269.5+y*183.3)*75231.12; m-=Math.floor(m);
+  return(n+m)/2;
+}
+function rnd(a,b){return Math.floor(Math.random()*(b-a)+a);}
+
+// ── Map gen ──
+function genMap(){
+  tileMap=[];
+  for(let r=0;r<MAP_H;r++){tileMap[r]=[];for(let c=0;c<MAP_W;c++){let n=noise(c*0.08,r*0.08);tileMap[r][c]=n<0.25?'ice':n<0.55?'snow':n<0.7?'forest':'mountain';}}
+  objects=[];
+  const pl=[
+    {type:'tree',count:90,tiles:['forest']},{type:'rock',count:60,tiles:['mountain','snow']},
+    {type:'herb',count:30,tiles:['snow','forest']},{type:'wood',count:25,tiles:['forest']},
+    {type:'campspot',count:10,tiles:['snow']},{type:'monastery',count:2,tiles:['mountain']},
+    {type:'cave',count:5,tiles:['mountain']},{type:'peak',count:1,tiles:['mountain']},
+  ];
+  for(let p of pl){let placed=0,tries=0;
+    while(placed<p.count&&tries<3000){tries++;let c=rnd(2,MAP_W-2),r=rnd(2,MAP_H-2);
+      if(p.tiles.includes(tileMap[r][c])&&!getObjAt(c,r)){objects.push({type:p.type,c,r,x:c*TILE+TILE/2,y:r*TILE+TILE/2,active:true,anim:Math.random()*6.28});placed++;}}}
+  animals=[];
+  const at=[
+    {name:'snowleopard',emoji:'🐆',speed:0.4,hostile:false,mission:true},
+    {name:'redpanda',emoji:'🦊',speed:0.4,hostile:false,mission:true},    {name:'yak',emoji:'🐃',speed:0.7,hostile:false,rideable:true},
+    {name:'monal',emoji:'🦜',speed:1.4,hostile:false},{name:'wolf',emoji:'🐺',speed:1.2,hostile:true},
+    {name:'bear',emoji:'🐻',speed:1.0,hostile:true},{name:'goat',emoji:'🐐',speed:1.1,hostile:false},
+    {name:'deer',emoji:'🦌',speed:1.3,hostile:false},{name:'eagle',emoji:'🦅',speed:1.8,hostile:false},
+  ];
+  for(let t of at){
+    let count=t.hostile?4:(t.mission?3:5);
+    for(let i=0;i<count;i++){
+      let c,r;
+      // Spawn ALL mission animals near player, spread slightly apart
+      if(t.mission){
+        let offset=i*6;
+        c=MAP_W/2+rnd(-4+offset,4+offset);
+        r=MAP_H/2+rnd(-4,4);
+      } else {
+        c=rnd(4,MAP_W-4); r=rnd(4,MAP_H-4);
+      }
+      animals.push({...t,x:c*TILE,y:r*TILE,vx:0,vy:0,dir:Math.random()*6.28,
+        dirTimer:rnd(60,180),frame:0,fTimer:0,
+        injured:t.mission, // always injured so always rescuable
+        rescued:false,companion:false,hp:3});
+    }
+  }
+  npcs=[];
+  npcs.push({type:'monk',x:rnd(15,45)*TILE,y:rnd(15,45)*TILE,rescued:false,emoji:'🧘',name:'Lost Monk',hostile:false});
+  npcs.push({type:'icespirit',x:8*TILE,y:8*TILE,hp:10,maxHp:10,dead:false,emoji:'👻',name:'Ice Spirit',hostile:true,radius:55});
+  player.x=(MAP_W/2)*TILE; player.y=(MAP_H/2)*TILE;
+}
+function getObjAt(c,r){return objects.find(o=>o.c===c&&o.r===r&&o.active);}
+
+// ── Toast (bottom) ──
+let toastTO;
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.innerHTML=msg; t.style.opacity='1';
+  clearTimeout(toastTO); toastTO=setTimeout(()=>t.style.opacity='0',3000);
+}
+
+// ── Powers ──
+function activatePower(p){
+  if(!G.powers[p]){showToast('🔒 Power locked. Rescue more animals!');return;}
+  G.activePower=p; G.powerTimer=300;
+  const msg={vision:'👁️ Snow Vision ON — see through blizzards!',comm:'🐾 Animal Sense ON — animals come to you!',wind:'💨 Wind Jump ON — move faster!'};
+  showToast(msg[p]);
+  document.querySelectorAll('.power-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('pw-'+p)?.classList.add('active');
+}
+function unlockPowers(){
+  const r=G.companions.length;
+  if(r>=1){G.powers.vision=true;document.getElementById('pw-vision').classList.remove('locked');}
+  if(r>=2){G.powers.comm=true;document.getElementById('pw-comm').classList.remove('locked');}
+  if(r>=3){G.powers.wind=true;document.getElementById('pw-wind').classList.remove('locked');}
+}
+
+// ── Mission ──
+function updateMissionUI(){document.getElementById('mission-item').textContent=MISSIONS[G.missionIndex]?.text||'✅ All done!';}
+function checkMission(type,target){
+  const m=MISSIONS[G.missionIndex];if(!m||m.done)return;
+  if(m.type===type&&m.target===target){
+    if(type==='collect'&&G.herbs<m.count)return;
+    m.done=true; G.score+=100;
+    showToast('✅ Mission Complete! +100 bonus!\n📜 '+(MISSIONS[G.missionIndex+1]?.text||'You are the Guardian!'));
+    G.missionIndex=Math.min(MISSIONS.length-1,G.missionIndex+1);
+    updateMissionUI();
+  }
+}
+
+// ── Action (collect / rescue) ──
+function doAction(){
+  if(!G.started)return;
+  let acted=false;
+  // Objects
+  for(let o of objects){
+    if(!o.active)continue;
+    let dx=o.x-(player.x+player.w/2),dy=o.y-(player.y+player.h/2);
+    if(Math.hypot(dx,dy)<TILE*1.3){
+      if(o.type==='herb'){o.active=false;G.herbs++;spawnParticles(o.x,o.y,'#81c784',6);const wasLow=G.health<30;G.hunger=Math.min(100,G.hunger+15);showToast('🌿 Herb collected! ('+G.herbs+')\nHealing +15 hunger');checkMission('collect','herb');if(wasLow)checkMission('heal','lowhealheal');G.score+=10;acted=true;break;}
+      if(o.type==='wood'){o.active=false;G.wood++;spawnParticles(o.x,o.y,'#a1887f',5);showToast('🪵 Firewood collected! ('+G.wood+')\nNeed 2 to build campfire');checkMission('collectwood','wood');G.score+=5;acted=true;break;}
+      if(o.type==='campspot'&&G.wood>=2){G.campfire={x:o.x,y:o.y};G.campfireTimer=700;G.wood-=2;spawnParticles(o.x,o.y,'#ff7043',10);showToast('🔥 Campfire built!\nStay nearby to stay warm');checkMission('build','campfire');G.score+=30;acted=true;break;}
+      if(o.type==='campspot'&&G.wood<2){showToast('🪵 Need 2 firewood to build campfire!\nCollect wood logs first');acted=true;break;}
+      if(o.type==='monastery'){spawnParticles(o.x,o.y,'#ffd54f',8);showToast('🛕 Ancient Monastery found!\nPowers upgraded!');checkMission('location','monastery');G.powerLevel=Math.min(3,G.powerLevel+1);G.companions.push('spirit');unlockPowers();G.score+=50;acted=true;break;}
+      if(o.type==='cave'){spawnParticles(o.x,o.y,'#ffd54f',6);G.cavesFound++;showToast('🗿 Hidden Cave! ('+G.cavesFound+' found)\nAncient relic discovered!');checkMission('caves','cave');G.score+=40;acted=true;break;}
+      if(o.type==='peak'){spawnParticles(o.x,o.y,'#80deea',12);showToast('🏔️ Sacred Peak reached!\nThe spirits bless you!');checkMission('location','peak');unlockPowers();G.score+=100;acted=true;break;}
+    }
+  }
+  if(acted)return;
+  // Animals
+  for(let a of animals){
+    let dx=a.x-(player.x+player.w/2),dy=a.y-(player.y+player.h/2);
+    if(Math.hypot(dx,dy)<TILE*1.4&&!a.rescued){
+      if(a.name==='yak'&&!player.onYak&&!a.hostile){player.onYak=true;player.speed=7;showToast('🐃 Riding the Yak!\nMoving faster through snow!');checkMission('animal','yak');G.score+=20;acted=true;break;}
+      if(a.name==='eagle'&&!a.hostile&&!a.rescued){a.rescued=true;spawnParticles(a.x,a.y,'#fff9c4',6);showToast('🦅 Golden Eagle spotted!\nMajestic!');checkMission('animal','eagle');G.score+=30;acted=true;break;}
+      if(a.injured&&!a.hostile){a.rescued=true;a.injured=false;a.companion=true;G.companions.push(a.name);spawnParticles(a.x,a.y,'#80cbc4',12);showToast('💚 '+a.emoji+' '+a.name+' Rescued!\nIt joins you as a companion!\n+80 score');checkMission('animal',a.name);G.score+=80;unlockPowers();document.getElementById('companion-box').style.display='block';document.getElementById('companion-name').textContent=a.emoji+' '+a.name;acted=true;break;}
+      if(!a.hostile){a.rescued=true;G.befriended++;spawnParticles(a.x,a.y,'#b2ebf2',5);showToast('🤝 Befriended '+a.emoji+' '+a.name+'!\n('+G.befriended+' befriended total)');checkMission('befriend','any');G.score+=25;acted=true;break;}
+    }
+    // Attack hostile
+    if(a.hostile&&!a.rescued){
+      let dx2=a.x-(player.x+player.w/2),dy2=a.y-(player.y+player.h/2);
+      if(Math.hypot(dx2,dy2)<TILE*1.8){a.hp--;spawnParticles(a.x,a.y,'#ef9a9a',5);if(a.hp<=0){a.rescued=true;showToast('⚔️ '+a.emoji+' driven away!');G.score+=35;}else showToast('⚔️ Hit '+a.emoji+'! HP:'+a.hp);acted=true;break;}
+    }
+  }
+  if(acted)return;
+  // NPCs
+  for(let n of npcs){
+    let dx=n.x-(player.x+player.w/2),dy=n.y-(player.y+player.h/2),d=Math.hypot(dx,dy);
+    if(!n.hostile&&!n.rescued&&d<TILE*1.5){n.rescued=true;spawnParticles(n.x,n.y,'#ffe082',8);showToast('🙏 '+n.emoji+' '+n.name+' rescued!\nAncient wisdom gained!');checkMission('npc',n.type);G.score+=60;acted=true;break;}
+    if(n.hostile&&!n.dead&&d<TILE*2){n.hp--;spawnParticles(n.x,n.y,'#b3e5fc',8);showToast('⚔️ Hit '+n.name+'! HP:'+n.hp+'/'+n.maxHp);if(n.hp<=0){n.dead=true;showToast('🌟 '+n.name+' defeated!\nBalance restored! +200!');checkMission('boss',n.type);G.score+=200;unlockPowers();}acted=true;break;}
+  }
+  if(!acted)showToast('👣 Walk closer to objects or animals\nthen tap Rescue / press E');
+}
+
+// ── Particles ──
+function spawnParticles(x,y,color,n){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-0.5)*3,vy:(Math.random()-0.5)*3-1,color,life:1,r:Math.random()*3+1});}
+
+// ── Input ──
+window.addEventListener('keydown',e=>{G.keys[e.key.toLowerCase()]=true;if(e.key===' '||e.key.toLowerCase()==='e')doAction();});
+window.addEventListener('keyup',e=>G.keys[e.key.toLowerCase()]=false);
+
+// D-pad
+function dpad(dir,on){
+  if(dir==='up')G.keys['w']=on;else if(dir==='down')G.keys['s']=on;
+  else if(dir==='left')G.keys['a']=on;else if(dir==='right')G.keys['d']=on;
+  else if(dir==='act'&&on)doAction();
+}
+['up','down','left','right'].forEach(d=>{
+  const el=document.getElementById('dpad-'+d);
+  el.addEventListener('touchstart',e=>{e.preventDefault();el.classList.add('pressed');dpad(d,true);},{passive:false});
+  el.addEventListener('touchend',e=>{e.preventDefault();el.classList.remove('pressed');dpad(d,false);},{passive:false});
+  el.addEventListener('mousedown',()=>{el.classList.add('pressed');dpad(d,true);});
+  el.addEventListener('mouseup',()=>{el.classList.remove('pressed');dpad(d,false);});
+  el.addEventListener('mouseleave',()=>{el.classList.remove('pressed');dpad(d,false);});
+});
+const dc=document.getElementById('dpad-center');
+dc.addEventListener('touchstart',e=>{e.preventDefault();doAction();},{passive:false});
+dc.addEventListener('click',doAction);
+
+const ab=document.getElementById('action-btn');
+ab.addEventListener('touchstart',e=>{e.preventDefault();doAction();},{passive:false});
+ab.addEventListener('click',doAction);
+
+document.getElementById('start-btn').addEventListener('click',startGame);
+document.getElementById('restart-btn').addEventListener('click',restartGame);
+
+// ── Drag to move (mobile swipe / drag) ──
+let dragStart=null, dragActive=false;
+const DRAG_DEAD=12;
+canvas.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){dragStart={x:e.touches[0].clientX,y:e.touches[0].clientY};dragActive=false;}
+},{passive:true});
+canvas.addEventListener('touchmove',e=>{
+  if(!G.started||!dragStart)return;
+  e.preventDefault();
+  const tx=e.touches[0].clientX,ty=e.touches[0].clientY;
+  const dx=tx-dragStart.x,dy=ty-dragStart.y;
+  if(Math.hypot(dx,dy)>DRAG_DEAD)dragActive=true;
+  if(dragActive){
+    G.keys['w']=dy<-DRAG_DEAD; G.keys['s']=dy>DRAG_DEAD;
+    G.keys['a']=dx<-DRAG_DEAD; G.keys['d']=dx>DRAG_DEAD;
+  }
+},{passive:false});
+canvas.addEventListener('touchend',e=>{
+  if(!dragActive&&dragStart&&G.started){
+    // Single tap on canvas = try collect at tap position
+    const tx=e.changedTouches[0].clientX,ty=e.changedTouches[0].clientY;
+    tryTapCollect(tx,ty);
+  }
+  G.keys['w']=G.keys['s']=G.keys['a']=G.keys['d']=false;
+  dragStart=null;dragActive=false;
+},{passive:true});
+
+// Mouse drag too
+let mouseDrag=null;
+canvas.addEventListener('mousedown',e=>{mouseDrag={x:e.clientX,y:e.clientY};});
+canvas.addEventListener('mousemove',e=>{
+  if(!mouseDrag||!G.started)return;
+  const dx=e.clientX-mouseDrag.x,dy=e.clientY-mouseDrag.y;
+  G.keys['w']=dy<-DRAG_DEAD;G.keys['s']=dy>DRAG_DEAD;
+  G.keys['a']=dx<-DRAG_DEAD;G.keys['d']=dx>DRAG_DEAD;
+});
+canvas.addEventListener('mouseup',e=>{
+  if(mouseDrag){
+    const dx=e.clientX-mouseDrag.x,dy=e.clientY-mouseDrag.y;
+    if(Math.hypot(dx,dy)<DRAG_DEAD&&G.started)tryTapCollect(e.clientX,e.clientY);
+  }
+  G.keys['w']=G.keys['s']=G.keys['a']=G.keys['d']=false;
+  mouseDrag=null;
+});
+
+function tryTapCollect(sx,sy){
+  // Convert screen to world
+  const wx=sx+cam.x,wy=sy+cam.y;
+  // Check objects near tap
+  let best=null,bestD=TILE*1.5;
+  for(let o of objects){if(!o.active)continue;let d=Math.hypot(o.x-wx,o.y-wy);if(d<bestD){bestD=d;best=o;}}
+  if(best){
+    // Move player toward it then act — or just act if close enough
+    let dp=Math.hypot((player.x+player.w/2)-best.x,(player.y+player.h/2)-best.y);
+    if(dp<TILE*2){doAction();}
+    else{showToast('👣 Walk closer then tap again or press Rescue!');}
+    return;
+  }
+  // Check animals near tap
+  for(let a of animals){let d=Math.hypot(a.x-wx,a.y-wy);if(d<TILE*1.5){let dp=Math.hypot((player.x+player.w/2)-a.x,(player.y+player.h/2)-a.y);if(dp<TILE*2){doAction();}else showToast('👣 Get closer to the animal first!');return;}}
+  doAction();
+}
+
+// ── Start / Restart ──
+function resetState(){
+  G.started=false; G.score=0;
+  G.cold=100; G.hunger=100; G.stamina=100; G.health=100;
+  G.missionIndex=0; G.companions=[]; G.powerLevel=0;
+  G.powers={vision:false,comm:false,wind:false};
+  G.activePower=null; G.powerTimer=0;
+  G.time=0; G.storm=0; G.stormTimer=0;
+  G.campfire=null; G.campfireTimer=0;
+  G.herbs=0; G.wood=0; G.keys={};
+  G.healthWarnTimer=0; G.befriended=0; G.cavesFound=0;
+  G.stormSurvived=false; G.stormActive=false;
+  // Reset power buttons
+  document.querySelectorAll('.power-btn').forEach(b=>{b.classList.add('locked');b.classList.remove('active');});
+  document.getElementById('companion-box').style.display='none';
+  document.getElementById('health-hint').style.display='none';
+}
+
+function startGame(){
+  document.getElementById('title-screen').style.display='none';
+  document.getElementById('drag-hint').style.display='block';
+  resetState();
+  shuffleMissions();
+  genMap();
+  G.started=true;
+  updateMissionUI(); updateBestUI();
+  setTimeout(()=>document.getElementById('drag-hint').style.display='none',4000);
+  showToast('🏔️ Welcome, Mountain Guardian!\nExplore, collect herbs & rescue animals!');
+}
+
+function restartGame(){
+  document.getElementById('gameover-screen').style.display='none';
+  document.getElementById('drag-hint').style.display='block';
+  resetState();
+  shuffleMissions();
+  genMap();
+  G.started=true;
+  updateMissionUI(); updateBestUI();
+  setTimeout(()=>document.getElementById('drag-hint').style.display='none',4000);
+  showToast('🏔️ New journey begins!\nMissions are different this time!');
+}
+
+// ── Tile colors ──
+const TC={snow:'#d6e8f5',ice:'#9ecce8',forest:'#4a7c59',mountain:'#8a9aaa'};
+const TC2={snow:'#c4daea',ice:'#85bde0',forest:'#3d6b4a',mountain:'#7a8a99'};
+
+// Snowflakes
+const SF=Array.from({length:150},()=>({x:Math.random()*900,y:Math.random()*700,r:Math.random()*2.5+0.5,s:Math.random()*1.2+0.3,drift:Math.random()*0.5-0.25}));
+
+// ── UPDATE ──
+function update(){
+  if(!G.started)return;
+  G.time++;
+
+  // Herb healing mission trigger — check if player healed while low
+  if(G.health<30){checkMission('heal','lowhealheal');}
+
+  // Storm survival mission
+  if(G.storm>0.5&&!G.stormActive){G.stormActive=true;}
+  if(G.stormActive&&G.storm<=0){G.stormActive=false;if(!G.stormSurvived){G.stormSurvived=true;checkMission('survive','storm');showToast('❄️ You survived the blizzard!\nMission complete!');}}
+
+  // Storm
+  G.stormTimer++;
+  if(G.stormTimer>700&&G.storm===0&&Math.random()<0.002){G.storm=0.01;G.stormTimer=0;showToast('🌨️ Blizzard incoming!\nBuild a campfire to stay warm!');}
+  if(G.storm>0){G.storm=Math.min(1,G.storm+0.0008);}
+  if(G.stormTimer>1400){G.storm=Math.max(0,G.storm-0.004);if(G.storm<=0)G.stormTimer=0;}
+
+  if(G.powerTimer>0){G.powerTimer--;if(G.powerTimer<=0){G.activePower=null;document.querySelectorAll('.power-btn').forEach(b=>b.classList.remove('active'));}}
+
+  // Movement
+  let spd=player.speed*(G.activePower==='wind'?1.8:1)*(G.stamina<10?0.5:1);
+  let mv=false;
+  if(G.keys['w']||G.keys['arrowup']){player.vy=-spd;player.facing='up';mv=true;}
+  else if(G.keys['s']||G.keys['arrowdown']){player.vy=spd;player.facing='down';mv=true;}
+  else player.vy=0;
+  if(G.keys['a']||G.keys['arrowleft']){player.vx=-spd;player.facing='left';mv=true;}
+  else if(G.keys['d']||G.keys['arrowright']){player.vx=spd;player.facing='right';mv=true;}
+  else player.vx=0;
+
+  if(mv){G.stamina=Math.max(0,G.stamina-0.035);}else{G.stamina=Math.min(100,G.stamina+0.07);}
+  player.x=Math.max(0,Math.min(MAP_W*TILE-player.w,player.x+player.vx));
+  player.y=Math.max(0,Math.min(MAP_H*TILE-player.h,player.y+player.vy));
+  if(mv){player.fTimer++;if(player.fTimer>10){player.frame=(player.frame+1)%4;player.fTimer=0;}}
+
+  // Survival
+  G.hunger=Math.max(0,G.hunger-0.012);
+  let campWarm=false;
+  if(G.campfire&&G.campfireTimer>0){let d=Math.hypot(G.campfire.x-(player.x+player.w/2),G.campfire.y-(player.y+player.h/2));if(d<TILE*3){campWarm=true;G.campfireTimer--;}}
+  if(campWarm){G.cold=Math.min(100,G.cold+0.4);}
+  else if(G.storm>0.2){G.cold=Math.max(0,G.cold-0.07*G.storm);}
+  else{G.cold=Math.min(100,G.cold+0.015);}
+  // HEALTH: drops if cold OR starving, recovers if both OK
+  if(G.cold<25||G.hunger<10){G.health=Math.max(0,G.health-0.04);}
+  else if(G.cold>50&&G.hunger>30){G.health=Math.min(100,G.health+0.008);}
+  if(G.health<=0){triggerGameOver();return;}
+
+  // Health warning
+  if(G.health<30){
+    G.healthWarnTimer++;
+    document.getElementById('health-hint').style.display='block';
+    if(G.healthWarnTimer%180===0)showToast('❤️ Health critical!\nCollect 🌿 herbs & stay near 🔥 campfire!');
+  } else { document.getElementById('health-hint').style.display='none'; G.healthWarnTimer=0; }
+
+  // Bars
+  document.getElementById('cold-bar').style.width=G.cold+'%';
+  document.getElementById('hunger-bar').style.width=G.hunger+'%';
+  document.getElementById('stamina-bar').style.width=G.stamina+'%';
+  document.getElementById('health-bar').style.width=G.health+'%';
+  document.getElementById('score-val').textContent=G.score;
+
+  // Camera
+  cam.x=Math.max(0,Math.min(MAP_W*TILE-W,player.x+player.w/2-W/2));
+  cam.y=Math.max(0,Math.min(MAP_H*TILE-H,player.y+player.h/2-H/2));
+
+  // Animals
+  for(let a of animals){
+    a.dirTimer--;
+    if(a.dirTimer<=0){a.dirTimer=rnd(60,200);
+      if(a.hostile){let dx=player.x-a.x,dy=player.y-a.y;a.dir=Math.hypot(dx,dy)<TILE*9?Math.atan2(dy,dx):Math.random()*6.28;}
+      else if(G.activePower==='comm'){a.dir=Math.atan2(player.y-a.y,player.x-a.x);}
+      else a.dir=Math.random()*6.28;}
+    if(!a.companion){let s=a.speed*(a.injured?0.35:1);a.x+=Math.cos(a.dir)*s;a.y+=Math.sin(a.dir)*s;a.x=Math.max(TILE,Math.min((MAP_W-1)*TILE,a.x));a.y=Math.max(TILE,Math.min((MAP_H-1)*TILE,a.y));}
+    else{let dx=player.x-a.x,dy=player.y-a.y,d=Math.hypot(dx,dy);if(d>50){a.x+=dx/d*2;a.y+=dy/d*2;}}
+    a.fTimer++;if(a.fTimer>12){a.frame=(a.frame+1)%2;a.fTimer=0;}
+    if(a.hostile&&!a.rescued){let d=Math.hypot(player.x-a.x,player.y-a.y);if(d<TILE*0.8)G.health=Math.max(0,G.health-0.15);}
+  }
+  for(let n of npcs){if(n.hostile&&!n.dead){let dx=player.x-n.x,dy=player.y-n.y,d=Math.hypot(dx,dy);if(d<n.radius){n.x+=dx/d*0.4;n.y+=dy/d*0.4;}if(d<TILE)G.health=Math.max(0,G.health-0.1);}}
+  // Campfire particles
+  if(G.campfire&&G.campfireTimer>0&&G.time%3===0)spawnParticles(G.campfire.x,G.campfire.y-8,'#ff7043',1);
+  // Particles
+  for(let p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=0.06;p.life-=0.04;}
+  particles=particles.filter(p=>p.life>0);
+  // Snow
+  for(let s of SF){s.y+=s.s*(1+G.storm*3);s.x+=s.drift*(1+G.storm*2);if(s.y>H){s.y=-5;s.x=Math.random()*W;}if(s.x>W)s.x=0;if(s.x<0)s.x=W;}
+}
+
+// ── DRAW ──
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  if(!G.started)return;
+
+  ctx.save();
+  ctx.translate(-cam.x,-cam.y);
+
+  // Tiles
+  let sc=Math.max(0,Math.floor(cam.x/TILE)-1),ec=Math.min(MAP_W,sc+Math.ceil(W/TILE)+3);
+  let sr=Math.max(0,Math.floor(cam.y/TILE)-1),er=Math.min(MAP_H,sr+Math.ceil(H/TILE)+3);
+  for(let r=sr;r<er;r++){for(let c=sc;c<ec;c++){
+    let t=tileMap[r][c];
+    ctx.fillStyle=(r+c)%2===0?TC[t]:TC2[t];
+    ctx.fillRect(c*TILE,r*TILE,TILE,TILE);
+    if(t==='ice'){ctx.strokeStyle='rgba(150,200,235,0.3)';ctx.lineWidth=0.5;ctx.strokeRect(c*TILE+1,r*TILE+1,TILE-2,TILE-2);}
+    if(t==='snow'&&(r*MAP_W+c)%9===0){ctx.fillStyle='rgba(255,255,255,0.25)';ctx.beginPath();ctx.arc(c*TILE+rnd(6,32),r*TILE+rnd(6,32),rnd(2,4),0,6.28);ctx.fill();}
+  }}
+
+  // Objects
+  for(let o of objects){
+    if(!o.active)continue;
+    let sx=o.c*TILE,sy=o.r*TILE;
+    if(sx<cam.x-TILE*2||sx>cam.x+W+TILE||sy<cam.y-TILE*2||sy>cam.y+H+TILE)continue;
+    ctx.save();ctx.translate(o.x,o.y);ctx.textAlign='center';ctx.textBaseline='middle';
+    if(o.type==='tree'){ctx.font=`${TILE*0.95}px serif`;ctx.fillText('🌲',0,0);}
+    else if(o.type==='rock'){ctx.font=`${TILE*0.85}px serif`;ctx.fillText('🪨',0,0);}
+    else if(o.type==='herb'){let p=Math.sin(G.time*0.05+o.anim)*2;ctx.font=`${TILE*0.75+p}px serif`;ctx.shadowColor='#4caf50';ctx.shadowBlur=6;ctx.fillText('🌿',0,0);ctx.shadowBlur=0;}
+    else if(o.type==='wood'){ctx.font=`${TILE*0.8}px serif`;ctx.fillText('🪵',0,0);}
+    else if(o.type==='campspot'){ctx.font=`${TILE*0.65}px serif`;ctx.fillStyle='rgba(255,255,255,0.5)';ctx.beginPath();ctx.arc(0,0,14,0,6.28);ctx.fill();ctx.fillText('⛺',0,0);}
+    else if(o.type==='monastery'){ctx.font=`${TILE*1.3}px serif`;ctx.shadowColor='#ffd54f';ctx.shadowBlur=12;ctx.fillText('🛕',0,0);ctx.shadowBlur=0;}
+    else if(o.type==='cave'){ctx.font=`${TILE*0.9}px serif`;ctx.fillText('🕳️',0,0);}
+    else if(o.type==='peak'){let g=Math.abs(Math.sin(G.time*0.03));ctx.font=`${TILE*1.3}px serif`;ctx.shadowColor=`rgba(180,230,255,${g})`;ctx.shadowBlur=22;ctx.fillText('🏔️',0,0);ctx.shadowBlur=0;}
+    ctx.restore();
+  }
+
+  // Campfire
+  if(G.campfire&&G.campfireTimer>0){
+    ctx.save();ctx.translate(G.campfire.x,G.campfire.y);
+    let f=Math.abs(Math.sin(G.time*0.18))*0.25+0.8;
+    ctx.font=`${TILE*f}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.shadowColor='#ff5722';ctx.shadowBlur=18;ctx.fillText('🔥',0,0);ctx.shadowBlur=0;
+    let gr=ctx.createRadialGradient(0,0,0,0,0,TILE*3.5);
+    gr.addColorStop(0,'rgba(255,120,0,0.07)');gr.addColorStop(1,'transparent');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(0,0,TILE*3.5,0,6.28);ctx.fill();
+    ctx.restore();
+  }
+
+  // NPCs
+  for(let n of npcs){
+    if(n.dead)continue;
+    let nx=n.x-cam.x,ny=n.y-cam.y;
+    if(nx<-TILE*2||nx>W+TILE||ny<-TILE*2||ny>H+TILE)continue;
+    ctx.save();ctx.translate(n.x,n.y);ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font=`${TILE*0.95}px serif`;
+    if(n.hostile){let g=Math.abs(Math.sin(G.time*0.05));ctx.shadowColor=`rgba(100,180,255,${g*0.8})`;ctx.shadowBlur=16;}
+    ctx.fillText(n.emoji,0,0);ctx.shadowBlur=0;
+    if(!n.rescued&&!n.hostile){ctx.fillStyle='#ffeb3b';ctx.font='bold 13px sans-serif';ctx.fillText('!',0,-28);}
+    if(n.hostile){let bw=52,bh=6;ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(-bw/2,-42,bw,bh);ctx.fillStyle='#4fc3f7';ctx.fillRect(-bw/2,-42,bw*(n.hp/n.maxHp),bh);}
+    ctx.restore();
+  }
+
+  // Animals
+  for(let a of animals){
+    let ax=a.x-cam.x,ay=a.y-cam.y;
+    if(ax<-TILE*2||ax>W+TILE||ay<-TILE*2||ay>H+TILE)continue;
+    ctx.save();ctx.translate(a.x,a.y);ctx.font=`${TILE*0.9}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    if(a.companion){ctx.shadowColor='#80deea';ctx.shadowBlur=10;}
+    if(a.injured&&!a.rescued){ctx.shadowColor='#ef9a9a';ctx.shadowBlur=8;ctx.translate(0,Math.sin(G.time*0.08+a.x)*1.5);}
+    ctx.fillText(a.emoji,0,0);ctx.shadowBlur=0;
+    if(a.injured&&!a.rescued){ctx.font='11px serif';ctx.fillText('💔',14,-14);}
+    ctx.restore();
+  }
+
+  // ── PLAYER — dark & bold ──
+  ctx.save();
+  let px=player.x+player.w/2, py=player.y+player.h/2;
+  ctx.translate(px,py);
+  // Dark shadow halo
+  ctx.shadowColor='rgba(0,0,0,0.9)';ctx.shadowBlur=14;
+  ctx.fillStyle='rgba(0,0,0,0.55)';
+  ctx.beginPath();ctx.ellipse(0,10,14,5,0,0,6.28);ctx.fill();
+  ctx.shadowBlur=0;
+  // Blue spirit glow ring
+  ctx.strokeStyle='rgba(79,195,247,0.7)';ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.arc(0,0,18,0,6.28);ctx.stroke();
+  // Dark player body
+  ctx.font='26px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  // Draw dark silhouette first
+  ctx.fillStyle='rgba(0,10,30,0.75)';
+  ctx.fillRect(-13,-13,26,26);
+  ctx.font='26px serif';
+  if(player.onYak){ctx.fillText('🐃',0,2);}
+  ctx.shadowColor='#000';ctx.shadowBlur=8;
+  ctx.fillText('🧙',0,0);
+  ctx.shadowBlur=0;
+  // White name tag
+  ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';
+  ctx.fillText('GUARDIAN',-0,-22);
+  // Power glow
+  if(G.activePower==='vision'){let gr=ctx.createRadialGradient(0,0,0,0,0,TILE*4);gr.addColorStop(0,'rgba(200,230,255,0.07)');gr.addColorStop(1,'transparent');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(0,0,TILE*4,0,6.28);ctx.fill();}
+  ctx.restore();
+
+  // Particles
+  for(let p of particles){ctx.save();ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.28);ctx.fill();ctx.restore();}
+
+  // Proximity hints — show "E" label near interactive objects
+  for(let o of objects){
+    if(!o.active)continue;
+    let dx=(o.x-cam.x)-W/2,dy=(o.y-cam.y)-H/2;
+    let d=Math.hypot(o.x-(player.x+player.w/2),o.y-(player.y+player.h/2));
+    if(d<TILE*1.8){
+      ctx.save();ctx.translate(o.x,o.y-TILE*0.7);ctx.textAlign='center';
+      ctx.fillStyle='rgba(0,0,0,0.6)';ctx.beginPath();ctx.roundRect(-18,-10,36,18,5);ctx.fill();
+      ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';
+      const lbl={herb:'COLLECT',wood:'COLLECT',campspot:G.wood>=2?'BUILD FIRE':'NEED WOOD',monastery:'ENTER',cave:'EXPLORE',peak:'CLIMB',tree:'',rock:''};
+      if(lbl[o.type])ctx.fillText(lbl[o.type],0,2);
+      ctx.restore();
+    }
+  }
+  // Animal proximity hints
+  for(let a of animals){
+    let d=Math.hypot(a.x-(player.x+player.w/2),a.y-(player.y+player.h/2));
+    if(d<TILE*1.6&&!a.rescued){
+      ctx.save();ctx.translate(a.x,a.y-TILE*0.7);ctx.textAlign='center';
+      ctx.fillStyle='rgba(0,0,0,0.6)';ctx.beginPath();ctx.roundRect(-20,-10,40,18,5);ctx.fill();
+      ctx.fillStyle=a.injured?'#ef9a9a':'#a5d6a7';ctx.font='bold 9px sans-serif';
+      ctx.fillText(a.injured?'RESCUE':'BEFRIEND',0,2);
+      ctx.restore();
+    }
+  }
+
+  ctx.restore(); // End world
+
+  // Storm
+  if(G.storm>0){ctx.fillStyle=`rgba(210,225,255,${G.storm*0.22})`;ctx.fillRect(0,0,W,H);}
+  // Snow
+  ctx.fillStyle='rgba(255,255,255,0.88)';
+  for(let s of SF){ctx.beginPath();ctx.arc(s.x,s.y,s.r*(1+G.storm*0.8),0,6.28);ctx.fill();}
+  // Aurora
+  let hr=(G.time/500)%24;
+  if(hr>18||hr<5){
+    let a2=0.1;let gr=ctx.createLinearGradient(0,0,W,H*0.35);
+    gr.addColorStop(0,`rgba(0,200,150,${a2})`);gr.addColorStop(0.5,`rgba(100,50,220,${a2})`);gr.addColorStop(1,'transparent');
+    ctx.fillStyle=gr;ctx.fillRect(0,0,W,H*0.35);
+  }
+  // Health critical vignette
+  if(G.health<30){let v=ctx.createRadialGradient(W/2,H/2,H*0.3,W/2,H/2,H*0.8);v.addColorStop(0,'transparent');v.addColorStop(1,`rgba(180,0,0,${(30-G.health)/30*0.45})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}
+}
+
+function loop(){update();draw();requestAnimationFrame(loop);}
+loop();
+</script>
+</body>
+</html>
